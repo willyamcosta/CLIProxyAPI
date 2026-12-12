@@ -66,6 +66,19 @@ func TestRegisterManagementRoutesSkipsReservedAndUsesPriority(t *testing.T) {
 	}
 }
 
+func TestNormalizeManagementRouteV8(t *testing.T) {
+	method, path, ok := normalizeManagementRoute(pluginapi.ManagementRoute{
+		Method: http.MethodGet,
+		Path:   "/v8/management/codex-autologin/accounts",
+		Handler: managementHandlerFunc(func(context.Context, pluginapi.ManagementRequest) (pluginapi.ManagementResponse, error) {
+			return pluginapi.ManagementResponse{}, nil
+		}),
+	})
+	if !ok || method != http.MethodGet || path != "/v8/management/codex-autologin/accounts" {
+		t.Fatalf("normalized route = %q %q, %t", method, path, ok)
+	}
+}
+
 func TestServeManagementHTMLEscapesJSONResponseStrings(t *testing.T) {
 	host := newHostWithRecords(capabilityRecord{
 		id: "json",

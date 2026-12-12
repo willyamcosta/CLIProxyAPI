@@ -721,6 +721,7 @@ func (h *Host) buildHostAuthFileEntry(auth *coreauth.Auth) *pluginapi.HostAuthFi
 		Label:          auth.Label,
 		Status:         string(auth.Status),
 		StatusMessage:  auth.StatusMessage,
+		RequiresSignIn: auth.RequiresSignIn || coreauth.HasUnauthorizedAuthFailure(auth),
 		Disabled:       auth.Disabled,
 		Unavailable:    auth.Unavailable,
 		RuntimeOnly:    runtimeOnly,
