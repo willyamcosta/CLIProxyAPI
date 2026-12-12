@@ -215,9 +215,10 @@ routing:
   # In Home mode, compatible Home versions charge retained WS turns from usage after completion;
   # CPA preserves the retained credential and concurrency slot instead of redispatching each turn.
   # For OAuth/file credentials, add a top-level numeric "weight" field to the auth JSON.
-  # quota-aware reads the rate-limit windows observed on each credential (Codex 5h/weekly)
-  # and prefers the credential whose tightest window is furthest below an even spending pace,
-  # so quota that would expire unused is spent first and idle windows stay unopened.
+  # quota-aware reads the rate-limit windows observed on each credential (Codex 5h/weekly,
+  # Claude unified 5h/7d) and prefers the credential whose tightest window is furthest below
+  # an even spending pace, so quota that would expire unused is spent first and idle windows
+  # stay unopened.
   # Credentials under 3% remaining in any window are skipped while another is available.
   # Credentials scoring within 2 points of the best, or without quota data, rotate round-robin.
   # Enable universal session-sticky routing for all clients.
