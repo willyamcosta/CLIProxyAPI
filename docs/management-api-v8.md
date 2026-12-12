@@ -101,6 +101,24 @@ The Home-owned revision fields
 `credentials.concurrency.observation-barrier-revision`, and `plugins.auth-revision`
 cannot be changed through these endpoints.
 
+### Quota-aware routing
+
+Set `routing.strategy` to `quota-aware` to choose credentials by their observed
+rate-limit windows (Codex primary/secondary, Claude unified 5h/7d). Each window
+scores its remaining percentage minus what an even pace would leave at this point
+of the window; a credential scores its tightest window, and the best score wins.
+Windows that have not opened, or have reset, score zero, so under-used open
+windows are drained before idle credentials open new ones. Credentials under 3%
+remaining in any window are skipped while another candidate is available.
+Credentials within 2 points of the best, and credentials without quota data,
+rotate round-robin.
+
+While the strategy is active, Codex OAuth credentials whose snapshot is older than
+15 minutes are refreshed from the ChatGPT usage endpoint, which does not spend
+quota. `GET /routing/quota-runway` reports each window's average burn since it
+opened and when each provider pool runs out at that burn; a warning is logged when
+a pool becomes projected to run out before its earliest long-window reset.
+
 ### Weighted routing with session affinity
 
 Set `routing.strategy` to `weighted-round-robin` to use per-credential integer
@@ -172,6 +190,7 @@ retain the corresponding business operation's fields.
 | `/requests/api-call` | POST | Make an authenticated upstream call. |
 | `/routing/cooldown/reset` | POST | Clear credential cooldown. |
 | `/routing/session-affinity` | DELETE | Release session-affinity bindings for one `session_id` or one credential (`auth_index` / `name`). |
+| `/routing/quota-runway` | GET | Forecast observed rate-limit windows: per-credential remaining and average burn, and when each provider pool runs out at that burn. |
 | `/routing/model-definitions/<channel>` | GET | Get model definitions. |
 | `/observability/logs` | GET, DELETE | Read or clear application logs. |
 | `/observability/logs/errors` | GET | List error-log files. |

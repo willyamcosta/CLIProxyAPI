@@ -88,9 +88,12 @@ func (m *Manager) StartQuotaProbe(ctx context.Context) {
 func (m *Manager) runQuotaProbe(ctx context.Context, tracker *quotaProbeTracker) {
 	ticker := time.NewTicker(quotaProbeTick)
 	defer ticker.Stop()
+	var warner quotaRunwayWarner
 	for {
 		if isQuotaAwareSelector(m.Selector()) {
-			m.probeStaleQuotas(ctx, tracker, time.Now())
+			now := time.Now()
+			m.probeStaleQuotas(ctx, tracker, now)
+			warner.observe(m.QuotaRunway(now))
 		}
 		select {
 		case <-ctx.Done():
