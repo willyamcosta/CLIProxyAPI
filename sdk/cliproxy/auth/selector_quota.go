@@ -49,6 +49,16 @@ func (s *QuotaAwareSelector) Pick(ctx context.Context, provider, model string, o
 	return s.rotation.rotate(provider, model, quotaAwareLeaders(available, now)), nil
 }
 
+// isQuotaAwareSelector reports whether selector, or the fallback of a session-affinity
+// wrapper, is the quota-aware strategy.
+func isQuotaAwareSelector(selector Selector) bool {
+	if affinity, ok := selector.(*SessionAffinitySelector); ok && affinity != nil {
+		selector = affinity.fallback
+	}
+	_, ok := selector.(*QuotaAwareSelector)
+	return ok
+}
+
 func (s *QuotaAwareSelector) now() time.Time {
 	if s.nowFunc != nil {
 		return s.nowFunc()
