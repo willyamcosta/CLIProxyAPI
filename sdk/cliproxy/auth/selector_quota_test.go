@@ -69,15 +69,15 @@ func assertAllPicks(t *testing.T, ids []string, want string) {
 	}
 }
 
-func TestQuotaAwareSelector_PrefersCredentialWhoseTightestWindowIsLeastOverPace(t *testing.T) {
+func TestQuotaAwareSelector_PrefersWindowWithMostQuotaExpiringUnused(t *testing.T) {
 	t.Parallel()
 	now := quotaTestNow
 	auths := []*Auth{
-		// 18% of the short window left, expiring soon, but the weekly budget is 10 points over pace.
+		// 18% of the short window left, resetting in 9 minutes: 15 points under pace.
 		quotaTestAuth("expiring-short", now, shortWindow(82, 9*time.Minute), longWindow(13, 163*time.Hour)),
-		// Full short window open for another hour; weekly budget only ~6 points over pace.
+		// Full short window open with an hour left: 80 points under pace.
 		quotaTestAuth("idle-open", now, shortWindow(0, time.Hour), longWindow(12, 158*time.Hour+36*time.Minute)),
-		// Plenty of short window left, but the weekly budget is ~25 points over pace.
+		// 95% of the short window left with 4h25m to go: 7 points under pace.
 		quotaTestAuth("weekly-overspent", now, shortWindow(5, 4*time.Hour+25*time.Minute), longWindow(32, 155*time.Hour+26*time.Minute)),
 		quotaTestAuth("short-exhausted", now, shortWindow(100, 2*time.Hour), longWindow(31, 6*24*time.Hour)),
 	}
@@ -225,4 +225,33 @@ func TestQuotaAwareSelector_TreatsClaudeOverageUtilizationAsExhausted(t *testing
 	}
 
 	assertAllPicks(t, pickQuotaIDs(t, newQuotaTestSelector(now), auths, 3), "claude-overspent")
+}
+
+// Regression: a weekly window over pace must not hide a short window about to reset with
+// most of its quota unused; that quota is lost at reset while the weekly budget is not.
+func TestQuotaAwareSelector_SpendsShortWindowExpiringUnusedDespiteWeeklyOverPace(t *testing.T) {
+	t.Parallel()
+	now := quotaTestNow
+	auths := []*Auth{
+		// 95% of the 5h window left, resetting in 41 minutes; weekly 22 points over pace.
+		quotaTestAuth("expiring-unused", now, shortWindow(5, 41*time.Minute), longWindow(32, 152*time.Hour)),
+		// 5h window on pace; weekly only 7 points over pace.
+		quotaTestAuth("on-pace", now, shortWindow(20, 4*time.Hour+8*time.Minute), longWindow(15, 155*time.Hour)),
+	}
+
+	assertAllPicks(t, pickQuotaIDs(t, newQuotaTestSelector(now), auths, 3), "expiring-unused")
+}
+
+// Codex reports an unopened window as unused with a full window until reset. Scored as an
+// open window, it would look increasingly under-used as the snapshot ages.
+func TestQuotaAwareSelector_ScoresUnopenedWindowAsFreshWhenSnapshotAges(t *testing.T) {
+	t.Parallel()
+	now := quotaTestNow
+	observed := now.Add(-40 * time.Minute)
+	unopened := quotaTestAuth("unopened", observed, shortWindow(0, quotaTestShortWindow), longWindow(60, 6*24*time.Hour))
+	underused := quotaTestAuth("underused", now, shortWindow(85, 30*time.Minute), longWindow(60, 6*24*time.Hour))
+
+	// Scored as open, unopened's short window would be ~13 points under pace; fresh, it is 0,
+	// below underused's 5. Both weekly windows are far over pace and do not decide.
+	assertAllPicks(t, pickQuotaIDs(t, newQuotaTestSelector(now), []*Auth{unopened, underused}, 3), "underused")
 }

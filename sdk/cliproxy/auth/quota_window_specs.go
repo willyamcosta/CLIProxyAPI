@@ -11,7 +11,13 @@ type quotaWindow struct {
 	remainingPercent float64
 	length           time.Duration
 	resetAt          time.Time
+	// unopened marks a window no request has started: Codex reports it as unused with a
+	// full window until reset, a reset time that only stays current while it is re-observed.
+	unopened bool
 }
+
+// quotaUnopenedSlack absorbs rounding between the observation time and a reported reset.
+const quotaUnopenedSlack = time.Minute
 
 // quotaWindowSpec locates one credential-level window in QuotaState.Signals. Keys are
 // canonical header names because collectQuotaSignals canonicalizes them.
@@ -75,7 +81,10 @@ func (spec quotaWindowSpec) parse(quota QuotaState) (quotaWindow, bool) {
 	}
 	// Claude utilization can exceed 1 when overage is consumed; past 100% nothing remains.
 	usedPercent := math.Min(used*spec.usedScale, 100)
-	return quotaWindow{remainingPercent: 100 - usedPercent, length: spec.length(quota), resetAt: resetAt}, true
+	window := quotaWindow{remainingPercent: 100 - usedPercent, length: spec.length(quota), resetAt: resetAt}
+	window.unopened = usedPercent == 0 && window.length > 0 && !quota.ObservedAt.IsZero() &&
+		resetAt.Sub(quota.ObservedAt) >= window.length-quotaUnopenedSlack
+	return window, true
 }
 
 func (spec quotaWindowSpec) length(quota QuotaState) time.Duration {
