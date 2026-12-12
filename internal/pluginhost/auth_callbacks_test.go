@@ -21,6 +21,17 @@ type memoryAuthStorage struct {
 	payload []byte
 }
 
+func TestHostAuthEntryExposesTerminalSignInRequirement(t *testing.T) {
+	auth := &coreauth.Auth{
+		ID: "codex-example", Provider: "codex", FileName: "codex-example.json",
+		RequiresSignIn: true, Attributes: map[string]string{"path": filepath.Join(t.TempDir(), "codex-example.json")},
+	}
+	entry := New().buildHostAuthFileEntry(auth)
+	if entry == nil || !entry.RequiresSignIn {
+		t.Fatalf("host auth entry = %+v, want requires_sign_in", entry)
+	}
+}
+
 func (s *memoryAuthStorage) RawJSON() []byte {
 	if s == nil {
 		return nil

@@ -1123,6 +1123,8 @@ type HostAuthFileEntry struct {
 	Status string `json:"status,omitempty"`
 	// StatusMessage carries the latest status detail.
 	StatusMessage string `json:"status_message,omitempty"`
+	// RequiresSignIn reports that the credential needs a new interactive login.
+	RequiresSignIn bool `json:"requires_sign_in,omitempty"`
 	// Disabled reports whether the credential is disabled.
 	Disabled bool `json:"disabled,omitempty"`
 	// Unavailable reports whether the credential is currently unavailable.
