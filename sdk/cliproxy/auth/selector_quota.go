@@ -18,12 +18,14 @@ const (
 	quotaAwareTieTolerance = 2.0
 )
 
-// QuotaAwareSelector spends quota that would otherwise expire unused. Each credential is
-// scored by how far each of its rate-limit windows is below an even spending pace; the
-// credential whose tightest window has the most surplus wins. An unopened or already reset
-// window scores zero, so under-used open windows are drained first and idle credentials
-// keep their windows unopened, which staggers resets. Credentials below the floor on any
-// window are skipped while another candidate remains.
+// QuotaAwareSelector spends quota that would otherwise expire unused. Each window scores how
+// far its remaining quota is above what an even pace would leave before its reset, and a
+// credential scores its most urgent window: a 5h window resetting soon with most of its
+// quota left outranks a weekly window running ahead of pace, because the 5h quota is lost at
+// reset while the weekly budget is spent either way once the pool is busy. Unopened and
+// already reset windows score zero, so under-used open windows are drained first and idle
+// credentials keep their windows unopened, which staggers resets. Credentials below the
+// floor on any window are skipped while another candidate remains.
 type QuotaAwareSelector struct {
 	rotation RoundRobinSelector
 	nowFunc  func() time.Time
@@ -90,11 +92,11 @@ func quotaAwareLeaders(available []*Auth, now time.Time) []*Auth {
 	return leaders
 }
 
-// scoreQuotaWindows scores a credential by its tightest window. A window's surplus is its
+// scoreQuotaWindows scores a credential by its most urgent window. A window's surplus is its
 // remaining percentage minus what an even pace would leave at this point of the window, so
 // it is positive when quota will expire unused at the current pace and negative when the
-// window is being spent faster than it refills. A window past its reset is fresh and
-// scores zero, the same as a window that opens with the next request.
+// window is being spent faster than it refills. A window past its reset, or not opened yet,
+// is fresh and scores zero.
 func scoreQuotaWindows(windows []quotaWindow, now time.Time) quotaAwareScore {
 	score := quotaAwareScore{eligible: true}
 	for i, window := range windows {
@@ -103,9 +105,11 @@ func scoreQuotaWindows(windows []quotaWindow, now time.Time) quotaAwareScore {
 			if window.remainingPercent < quotaAwareFloorPercent {
 				return quotaAwareScore{}
 			}
-			surplus = window.remainingPercent - evenPaceRemainingPercent(window, now)
+			if !window.unopened {
+				surplus = window.remainingPercent - evenPaceRemainingPercent(window, now)
+			}
 		}
-		if i == 0 || surplus < score.surplus {
+		if i == 0 || surplus > score.surplus {
 			score.surplus = surplus
 		}
 	}

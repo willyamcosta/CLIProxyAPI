@@ -106,7 +106,10 @@ cannot be changed through these endpoints.
 Set `routing.strategy` to `quota-aware` to choose credentials by their observed
 rate-limit windows (Codex primary/secondary, Claude unified 5h/7d). Each window
 scores its remaining percentage minus what an even pace would leave at this point
-of the window; a credential scores its tightest window, and the best score wins.
+of the window; a credential scores its most urgent window, and the best score wins.
+A 5h window resetting soon with most of its quota left therefore outranks a weekly
+window running ahead of pace: the 5h quota is lost at reset, while a busy pool spends
+the weekly budget either way.
 Windows that have not opened, or have reset, score zero, so under-used open
 windows are drained before idle credentials open new ones. Credentials under 3%
 remaining in any window are skipped while another candidate is available.
