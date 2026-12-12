@@ -221,6 +221,8 @@ routing:
   # stay unopened.
   # Credentials under 3% remaining in any window are skipped while another is available.
   # Credentials scoring within 2 points of the best, or without quota data, rotate round-robin.
+  # While quota-aware is active, Codex OAuth credentials whose quota snapshot is older than
+  # 15 minutes are refreshed from the ChatGPT usage endpoint, which does not spend quota.
   # Enable universal session-sticky routing for all clients.
   # Explicit Claude Code, Codex, OpenCode, pi, and generic (X-Session-ID) session headers
   # are preferred, followed by prompt_cache_key, Responses conversation IDs, legacy body IDs,
