@@ -28,6 +28,7 @@ type CredentialQuotaForecast struct {
 	Provider   string                `json:"provider"`
 	ObservedAt time.Time             `json:"observed_at"`
 	Windows    []QuotaWindowForecast `json:"windows"`
+	QuotaAware QuotaAwareRank        `json:"quota_aware"`
 }
 
 // ProviderQuotaRunway aggregates the longest window of every observed credential of a
@@ -45,9 +46,12 @@ type ProviderQuotaRunway struct {
 
 // QuotaRunway is the quota forecast for all credentials with observed rate-limit windows.
 type QuotaRunway struct {
-	GeneratedAt time.Time                 `json:"generated_at"`
-	Providers   []ProviderQuotaRunway     `json:"providers"`
-	Credentials []CredentialQuotaForecast `json:"credentials"`
+	GeneratedAt time.Time `json:"generated_at"`
+	// QuotaAwareActive reports whether quota-aware routing currently selects credentials;
+	// ranks are computed either way so they can be previewed before switching.
+	QuotaAwareActive bool                      `json:"quota_aware_active"`
+	Providers        []ProviderQuotaRunway     `json:"providers"`
+	Credentials      []CredentialQuotaForecast `json:"credentials"`
 }
 
 // QuotaRunway forecasts when each observed credential and each provider pool runs out at
@@ -57,17 +61,18 @@ func (m *Manager) QuotaRunway(now time.Time) QuotaRunway {
 	if m == nil {
 		return runway
 	}
+	runway.QuotaAwareActive = isQuotaAwareSelector(m.Selector())
 	for _, auth := range m.List() {
-		if auth == nil || auth.Disabled || auth.Status == StatusDisabled {
+		if auth == nil || auth.Disabled || auth.Status == StatusDisabled || !ProviderSupportsQuotaObservation(auth.Provider) {
 			continue
 		}
 		windows := observedQuotaWindows(auth.Quota)
-		if len(windows) == 0 {
-			continue
-		}
-		runway.Credentials = append(runway.Credentials, credentialQuotaForecast(auth, windows, now))
+		forecast := credentialQuotaForecast(auth, windows, now)
+		forecast.QuotaAware = scoreQuotaAwareRank(auth, windows, now)
+		runway.Credentials = append(runway.Credentials, forecast)
 	}
 	sort.Slice(runway.Credentials, func(i, j int) bool { return runway.Credentials[i].AuthIndex < runway.Credentials[j].AuthIndex })
+	rankQuotaAwareCredentials(runway.Credentials)
 	runway.Providers = providerQuotaRunways(runway.Credentials, now)
 	return runway
 }

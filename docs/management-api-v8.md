@@ -193,7 +193,7 @@ retain the corresponding business operation's fields.
 | `/requests/api-call` | POST | Make an authenticated upstream call. |
 | `/routing/cooldown/reset` | POST | Clear credential cooldown. |
 | `/routing/session-affinity` | DELETE | Release session-affinity bindings for one `session_id` or one credential (`auth_index` / `name`). |
-| `/routing/quota-runway` | GET | Forecast observed rate-limit windows: per-credential remaining and average burn, and when each provider pool runs out at that burn. |
+| `/routing/quota-runway` | GET | Forecast observed rate-limit windows: per-credential remaining and average burn, and when each provider pool runs out at that burn. Each credential's `quota_aware` object carries the quota-aware score, its deciding window, its rank within its provider and priority tier, and whether it is a `next_pick` for new sessions. |
 | `/routing/model-definitions/<channel>` | GET | Get model definitions. |
 | `/observability/logs` | GET, DELETE | Read or clear application logs. |
 | `/observability/logs/errors` | GET | List error-log files. |
