@@ -35,6 +35,8 @@ type QuotaAwareSelector struct {
 type quotaAwareScore struct {
 	surplus  float64
 	eligible bool
+	// deciding is the index of the window that set surplus, or -1 when there is none.
+	deciding int
 }
 
 // Pick selects the credential with the most spendable quota surplus.
@@ -98,12 +100,12 @@ func quotaAwareLeaders(available []*Auth, now time.Time) []*Auth {
 // window is being spent faster than it refills. A window past its reset, or not opened yet,
 // is fresh and scores zero.
 func scoreQuotaWindows(windows []quotaWindow, now time.Time) quotaAwareScore {
-	score := quotaAwareScore{eligible: true}
+	score := quotaAwareScore{eligible: true, deciding: -1}
 	for i, window := range windows {
 		surplus := 0.0
 		if window.resetAt.After(now) {
 			if window.remainingPercent < quotaAwareFloorPercent {
-				return quotaAwareScore{}
+				return quotaAwareScore{deciding: i}
 			}
 			if !window.unopened {
 				surplus = window.remainingPercent - evenPaceRemainingPercent(window, now)
@@ -111,6 +113,7 @@ func scoreQuotaWindows(windows []quotaWindow, now time.Time) quotaAwareScore {
 		}
 		if i == 0 || surplus > score.surplus {
 			score.surplus = surplus
+			score.deciding = i
 		}
 	}
 	return score
