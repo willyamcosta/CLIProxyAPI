@@ -192,3 +192,37 @@ func TestManagerPickNext_QuotaAwareSelectorUsesObservedQuota(t *testing.T) {
 		}
 	}
 }
+
+// claudeQuotaTestAuth builds a credential carrying Claude unified 5h/7d utilization fractions.
+func claudeQuotaTestAuth(id string, now time.Time, shortUsed float64, shortResetIn time.Duration, longUsed float64, longResetIn time.Duration) *Auth {
+	signals := map[string]string{
+		"Anthropic-Ratelimit-Unified-5h-Utilization": strconv.FormatFloat(shortUsed, 'f', -1, 64),
+		"Anthropic-Ratelimit-Unified-5h-Reset":       strconv.FormatInt(now.Add(shortResetIn).Unix(), 10),
+		"Anthropic-Ratelimit-Unified-7d-Utilization": strconv.FormatFloat(longUsed, 'f', -1, 64),
+		"Anthropic-Ratelimit-Unified-7d-Reset":       strconv.FormatInt(now.Add(longResetIn).Unix(), 10),
+	}
+	return &Auth{ID: id, Status: StatusActive, Quota: QuotaState{ObservedAt: now, Signals: signals}}
+}
+
+func TestQuotaAwareSelector_ScoresClaudeUnifiedWindows(t *testing.T) {
+	t.Parallel()
+	now := quotaTestNow
+	auths := []*Auth{
+		claudeQuotaTestAuth("claude-overspent", now, 0.2, 4*time.Hour, 0.6, 6*24*time.Hour),
+		claudeQuotaTestAuth("claude-underused", now, 0.1, 30*time.Minute, 0.05, 6*24*time.Hour),
+	}
+
+	assertAllPicks(t, pickQuotaIDs(t, newQuotaTestSelector(now), auths, 3), "claude-underused")
+}
+
+func TestQuotaAwareSelector_TreatsClaudeOverageUtilizationAsExhausted(t *testing.T) {
+	t.Parallel()
+	now := quotaTestNow
+	auths := []*Auth{
+		// 7d utilization past 1.0 means overage is being consumed: below the floor.
+		claudeQuotaTestAuth("claude-overage", now, 0, time.Hour, 1.02, time.Hour),
+		claudeQuotaTestAuth("claude-overspent", now, 0.5, 4*time.Hour, 0.6, 6*24*time.Hour),
+	}
+
+	assertAllPicks(t, pickQuotaIDs(t, newQuotaTestSelector(now), auths, 3), "claude-overspent")
+}

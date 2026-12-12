@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"math"
-	"strconv"
 	"time"
 
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -19,11 +18,6 @@ const (
 	quotaAwareTieTolerance = 2.0
 )
 
-// quotaWindowPrefixes names the credential-level rate-limit windows captured in
-// QuotaState.Signals. Codex reports a short (5h) and a long (weekly) window as primary and
-// secondary; the selector does not assume which is which and reads each window's length.
-var quotaWindowPrefixes = []string{"X-Codex-Primary-", "X-Codex-Secondary-"}
-
 // QuotaAwareSelector spends quota that would otherwise expire unused. Each credential is
 // scored by how far each of its rate-limit windows is below an even spending pace; the
 // credential whose tightest window has the most surplus wins. An unopened or already reset
@@ -33,13 +27,6 @@ var quotaWindowPrefixes = []string{"X-Codex-Primary-", "X-Codex-Secondary-"}
 type QuotaAwareSelector struct {
 	rotation RoundRobinSelector
 	nowFunc  func() time.Time
-}
-
-// quotaWindow is one observed rate-limit window of a credential.
-type quotaWindow struct {
-	remainingPercent float64
-	length           time.Duration
-	resetAt          time.Time
 }
 
 // quotaAwareScore is a credential's routing score; eligible is false below the floor.
@@ -123,41 +110,4 @@ func evenPaceRemainingPercent(window quotaWindow, now time.Time) float64 {
 	}
 	fraction := float64(window.resetAt.Sub(now)) / float64(window.length)
 	return 100 * math.Min(fraction, 1)
-}
-
-// observedQuotaWindows parses the windows present in a passive quota snapshot.
-func observedQuotaWindows(quota QuotaState) []quotaWindow {
-	windows := make([]quotaWindow, 0, len(quotaWindowPrefixes))
-	for _, prefix := range quotaWindowPrefixes {
-		if window, ok := parseQuotaWindow(quota, prefix); ok {
-			windows = append(windows, window)
-		}
-	}
-	return windows
-}
-
-func parseQuotaWindow(quota QuotaState, prefix string) (quotaWindow, bool) {
-	used, errUsed := strconv.ParseFloat(quota.Signals[prefix+"Used-Percent"], 64)
-	resetAt, okReset := quotaWindowResetAt(quota, prefix)
-	if errUsed != nil || !okReset || used < 0 || used > 100 {
-		return quotaWindow{}, false
-	}
-	window := quotaWindow{remainingPercent: 100 - used, resetAt: resetAt}
-	if minutes, errMinutes := strconv.ParseInt(quota.Signals[prefix+"Window-Minutes"], 10, 64); errMinutes == nil && minutes > 0 {
-		window.length = time.Duration(minutes) * time.Minute
-	}
-	return window, true
-}
-
-// quotaWindowResetAt prefers the absolute reset time; the relative form is anchored to the
-// moment the snapshot was observed, not to now, so an old snapshot does not drift forward.
-func quotaWindowResetAt(quota QuotaState, prefix string) (time.Time, bool) {
-	if unix, errUnix := strconv.ParseInt(quota.Signals[prefix+"Reset-At"], 10, 64); errUnix == nil && unix > 0 {
-		return time.Unix(unix, 0), true
-	}
-	seconds, errSeconds := strconv.ParseInt(quota.Signals[prefix+"Reset-After-Seconds"], 10, 64)
-	if errSeconds != nil || seconds < 0 || quota.ObservedAt.IsZero() {
-		return time.Time{}, false
-	}
-	return quota.ObservedAt.Add(time.Duration(seconds) * time.Second), true
 }
