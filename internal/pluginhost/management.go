@@ -19,6 +19,7 @@ import (
 
 const (
 	managementBasePath      = "/v0/management"
+	managementV8BasePath    = "/v8/management"
 	resourcePluginBasePath  = "/v0/resource/plugins"
 	legacyPluginRoutePrefix = "/plugins"
 )
@@ -236,15 +237,19 @@ func normalizeManagementRoute(item pluginapi.ManagementRoute) (string, string, b
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	if strings.HasPrefix(path, managementBasePath+"/") {
-		path = strings.TrimPrefix(path, managementBasePath)
+	basePath := managementBasePath
+	if strings.HasPrefix(path, managementV8BasePath+"/") {
+		basePath = managementV8BasePath
+	}
+	if strings.HasPrefix(path, basePath+"/") {
+		path = strings.TrimPrefix(path, basePath)
 	}
 	path = strings.TrimRight(path, "/")
 	if !isCanonicalManagementSubpath(path) {
 		return "", "", false
 	}
-	fullPath := managementBasePath + path
-	if !strings.HasPrefix(fullPath, managementBasePath+"/") {
+	fullPath := basePath + path
+	if !strings.HasPrefix(fullPath, basePath+"/") {
 		return "", "", false
 	}
 	return method, fullPath, true

@@ -434,6 +434,10 @@ type ModelState struct {
 	nonAuthNonQuotaCooldownUntil    time.Time `json:"-"`
 	nonAuthNonCapacityCooldownUntil time.Time `json:"-"`
 	forceCooldownSeeded             bool      `json:"-"`
+	// overloadAt and overloadCooldown track the last server overload rejection
+	// since the model's last success; runtime only, a restart restarts the streak.
+	overloadAt       time.Time     `json:"-"`
+	overloadCooldown time.Duration `json:"-"`
 	// credentialQuotaShadow holds this model's independent (own-failure)
 	// cooldown layer while the outer fields present the auth-level
 	// credential quota propagated over it, so quota restoration can drop
